@@ -35,18 +35,19 @@ class SettingsScreen extends StatelessWidget {
                 _SectionCard(
                   title: 'Notifications',
                   items: <String>[
-                    'Time: ${appState.notificationTime}',
-                    'Mode: ${appState.notificationMode}',
+                    appState.notificationsEnabled
+                        ? 'Daily reminder at ${appState.notificationTime}'
+                        : 'Daily reminder off',
                   ],
+                  actionLabel: 'Edit',
+                  onAction: () => _editNotifications(context),
                 ),
                 const SizedBox(height: 12),
                 _SectionCard(
                   title: 'Subscription',
                   items: <String>[
                     appState.hasPremium ? 'Premium active' : 'Free plan',
-                    appState.hasPremium
-                        ? 'Ready'
-                        : 'Upgrade',
+                    appState.hasPremium ? 'Ready' : 'Upgrade',
                   ],
                   actionLabel: 'Premium',
                   onAction: () {
@@ -71,12 +72,7 @@ class SettingsScreen extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 12),
-                _SectionCard(
-                  title: 'App',
-                  items: <String>[
-                    'Ready',
-                  ],
-                ),
+                _SectionCard(title: 'App', items: <String>['Ready']),
                 const SizedBox(height: 12),
                 OutlinedButton(
                   onPressed: appState.resetOnboarding,
@@ -88,11 +84,7 @@ class SettingsScreen extends StatelessWidget {
                     await TutorialService.resetAllTutorials();
                     if (context.mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'Tutorials reset.',
-                          ),
-                        ),
+                        const SnackBar(content: Text('Tutorials reset.')),
                       );
                     }
                   },
@@ -103,6 +95,74 @@ class SettingsScreen extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+
+  Future<void> _editNotifications(BuildContext context) async {
+    final parts = appState.notificationTime.split(':');
+    var enabled = appState.notificationsEnabled;
+    var time = TimeOfDay(
+      hour: int.tryParse(parts.first) ?? 8,
+      minute: parts.length > 1 ? int.tryParse(parts[1]) ?? 30 : 30,
+    );
+
+    final saved = await showModalBottomSheet<bool>(
+      context: context,
+      builder: (sheetContext) {
+        return StatefulBuilder(
+          builder: (sheetContext, setSheetState) {
+            return SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Daily reminder'),
+                      subtitle: const Text('A gentle nudge to plan your day.'),
+                      value: enabled,
+                      onChanged:
+                          (value) => setSheetState(() => enabled = value),
+                    ),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      enabled: enabled,
+                      title: const Text('Time'),
+                      trailing: Text(time.format(sheetContext)),
+                      onTap: () async {
+                        final picked = await showTimePicker(
+                          context: sheetContext,
+                          initialTime: time,
+                        );
+                        if (picked != null) {
+                          setSheetState(() => time = picked);
+                        }
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    FilledButton(
+                      onPressed: () => Navigator.of(sheetContext).pop(true),
+                      child: const Text('Save'),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+
+    if (saved != true) {
+      return;
+    }
+    final hh = time.hour.toString().padLeft(2, '0');
+    final mm = time.minute.toString().padLeft(2, '0');
+    await appState.updateNotifications(
+      mode: enabled ? 'Gentle' : 'Off',
+      time: '$hh:$mm',
     );
   }
 }

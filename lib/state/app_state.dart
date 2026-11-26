@@ -16,6 +16,7 @@ import '../models/planning_insight.dart';
 import '../models/routine_item.dart';
 import '../models/task_item.dart';
 import '../services/iap_service.dart';
+import '../services/notification_service.dart';
 import '../services/premium_access_service.dart';
 
 class AppState extends ChangeNotifier {
@@ -32,7 +33,16 @@ class AppState extends ChangeNotifier {
 
   final FirebaseBootstrap _firebaseBootstrap;
   final IAPService _iapService;
-  final PremiumAccessService _premiumAccessService = PremiumAccessService();
+  PremiumAccessService? _premiumAccessService;
+
+  // Created lazily: FirebaseFunctions.instance throws if Firebase failed to
+  // initialize, which used to crash the app on startup.
+  PremiumAccessService? get _premiumAccessServiceOrNull {
+    if (!_firebaseBootstrap.isReady) {
+      return null;
+    }
+    return _premiumAccessService ??= PremiumAccessService();
+  }
   final FirebaseAuthService _authService;
   final FirebaseFirestoreService _firestoreService;
   final FirebaseRemoteConfigService _remoteConfigService;
@@ -343,6 +353,8 @@ class AppState extends ChangeNotifier {
     }
 
     await _ensureRemoteConfig();
+    await NotificationService.instance.initialize();
+    await _applyNotificationSchedule();
     if (_isOnboardingComplete) {
       await authenticateAnonymously();
     }
@@ -364,6 +376,12 @@ class AppState extends ChangeNotifier {
     await authenticateAnonymously(hydrateFromRemote: false);
     _isOnboardingComplete = true;
     await _preferences?.setBool('onboarding_complete', true);
+    // Ask for notification permission right after onboarding: external cues
+    // are the core value of the app for ADHD users.
+    if (notificationsEnabled) {
+      await NotificationService.instance.requestPermission();
+    }
+    await _applyNotificationSchedule();
     try {
       await _syncPlannerToFirestore();
     } catch (error) {
@@ -506,8 +524,14 @@ class AppState extends ChangeNotifier {
       return;
     }
 
+    final premiumAccessService = _premiumAccessServiceOrNull;
+    if (premiumAccessService == null) {
+      _hasServerPremiumAccess = false;
+      return;
+    }
+
     try {
-      final status = await _premiumAccessService.refreshPremiumStatus();
+      final status = await premiumAccessService.refreshPremiumStatus();
       _hasServerPremiumAccess = status.isPremium;
     } catch (error) {
       _hasServerPremiumAccess = false;
@@ -764,15 +788,17 @@ class AppState extends ChangeNotifier {
                 ? 'Start with ${tasks.first.title}. ${_suggestionReason(tasks.first)}'
                 : suggestion,
       );
-    } catch (_) {
+    } catch (error) {
+      debugPrint('Premium AI call failed, using local fallback: $error');
       return generatePlanningInsight(input);
     }
   }
 
+  /// Local, rule-based micro-steps. Available to everyone: free users see
+  /// them in Overwhelm Mode, premium users get AI steps via
+  /// [generateMicroStepsWithAi]. Gating the AI editor UI is done in the
+  /// screens through [hasMicroStepGenerator].
   List<String> generateMicroSteps(String taskTitle) {
-    if (!hasMicroStepGenerator) {
-      return <String>['Upgrade to unlock AI micro-steps.'];
-    }
     final lowered = taskTitle.toLowerCase();
 
     if (lowered.contains('clean')) {
@@ -854,7 +880,8 @@ class AppState extends ChangeNotifier {
         steps.insert(0, tinyFirstStep);
       }
       return steps.isEmpty ? generateMicroSteps(taskTitle) : steps;
-    } catch (_) {
+    } catch (error) {
+      debugPrint('Premium AI call failed, using local fallback: $error');
       return generateMicroSteps(taskTitle);
     }
   }
@@ -916,7 +943,8 @@ class AppState extends ChangeNotifier {
                 ? _overwhelmReason(task)
                 : '${response['why_this_task']}'.trim(),
       );
-    } catch (_) {
+    } catch (error) {
+      debugPrint('Premium AI call failed, using local fallback: $error');
       return overwhelmRecommendation;
     }
   }
@@ -980,7 +1008,8 @@ class AppState extends ChangeNotifier {
                 ? generateDailyPlanFallback().why
                 : '${response['why']}'.trim(),
       );
-    } catch (_) {
+    } catch (error) {
+      debugPrint('Premium AI call failed, using local fallback: $error');
       return generateDailyPlanFallback();
     }
   }
@@ -1020,7 +1049,8 @@ class AppState extends ChangeNotifier {
         return smartReminderFallback;
       }
       return reminders.first;
-    } catch (_) {
+    } catch (error) {
+      debugPrint('Premium AI call failed, using local fallback: $error');
       return smartReminderFallback;
     }
   }
@@ -1072,7 +1102,8 @@ class AppState extends ChangeNotifier {
       final dropped =
           openTasks.where((task) => droppedIds.contains(task.id)).toList();
       return ReschedulePlan(tomorrow: tomorrow, droppedTasks: dropped);
-    } catch (_) {
+    } catch (error) {
+      debugPrint('Premium AI call failed, using local fallback: $error');
       return _fallbackReschedulePlan(openTasks);
     }
   }
@@ -1191,6 +1222,7 @@ class AppState extends ChangeNotifier {
   Future<void> resetOnboarding() async {
     _isOnboardingComplete = false;
     await _preferences?.setBool('onboarding_complete', false);
+    await _applyNotificationSchedule();
     notifyListeners();
     await _syncUserProfileToFirestore();
   }
@@ -1204,7 +1236,23 @@ class AppState extends ChangeNotifier {
     await _preferences?.setString('notification_mode', mode);
     await _preferences?.setString('notification_time', time);
     notifyListeners();
+    if (notificationsEnabled) {
+      await NotificationService.instance.requestPermission();
+    }
+    await _applyNotificationSchedule();
     await _syncUserProfileToFirestore();
+  }
+
+  bool get notificationsEnabled => _notificationMode != 'Off';
+
+  Future<void> _applyNotificationSchedule() async {
+    if (_isOnboardingComplete && notificationsEnabled) {
+      await NotificationService.instance.scheduleDailyReminder(
+        _notificationTime,
+      );
+    } else {
+      await NotificationService.instance.cancelDailyReminder();
+    }
   }
 
   void _handleCompletion(TaskItem task) {

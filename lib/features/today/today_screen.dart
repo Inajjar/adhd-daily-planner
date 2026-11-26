@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/planning_insight.dart';
 import '../../models/task_item.dart';
+import '../../services/notification_service.dart';
 import '../../state/app_state.dart';
 import '../../widgets/coach_mark_overlay.dart';
 import '../premium/premium_screen.dart';
@@ -1440,18 +1441,27 @@ class _FocusModeScreenState extends State<FocusModeScreen> {
   late final DateTime _startedAt;
   late int _remainingSeconds;
   bool _isPaused = false;
+  bool _isFinished = false;
+
+  // The countdown is derived from the wall clock, not from counting ticks:
+  // iOS suspends Dart timers in the background, so a tick counter would
+  // freeze while the user is away from the app.
+  DateTime? _endsAt;
 
   @override
   void initState() {
     super.initState();
     _startedAt = DateTime.now();
     _remainingSeconds = widget.task.durationMinutes * 60;
-    _startTimer();
+    _resumeCountdown();
   }
 
   @override
   void dispose() {
     _timer?.cancel();
+    if (!_isFinished) {
+      NotificationService.instance.cancelFocusEnd();
+    }
     super.dispose();
   }
 
@@ -1537,26 +1547,55 @@ class _FocusModeScreenState extends State<FocusModeScreen> {
     );
   }
 
-  void _startTimer() {
+  void _resumeCountdown() {
+    _endsAt = DateTime.now().add(Duration(seconds: _remainingSeconds));
+    NotificationService.instance.scheduleFocusEnd(
+      endsAt: _endsAt!,
+      taskTitle: widget.task.title,
+    );
     _timer?.cancel();
-    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (_isPaused) {
-        return;
-      }
-      if (_remainingSeconds == 0) {
-        _completeSession();
-        return;
-      }
-      setState(() => _remainingSeconds -= 1);
-    });
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
+  }
+
+  void _tick() {
+    final endsAt = _endsAt;
+    if (_isPaused || endsAt == null || !mounted) {
+      return;
+    }
+    final remaining = endsAt.difference(DateTime.now()).inSeconds;
+    if (remaining <= 0) {
+      setState(() => _remainingSeconds = 0);
+      _completeSession();
+      return;
+    }
+    if (remaining != _remainingSeconds) {
+      setState(() => _remainingSeconds = remaining);
+    }
   }
 
   void _togglePause() {
-    setState(() => _isPaused = !_isPaused);
+    if (_isPaused) {
+      setState(() => _isPaused = false);
+      _resumeCountdown();
+    } else {
+      _tick();
+      _timer?.cancel();
+      _endsAt = null;
+      NotificationService.instance.cancelFocusEnd();
+      setState(() => _isPaused = true);
+    }
   }
 
   void _completeSession() {
+    if (_isFinished) {
+      return;
+    }
+    _isFinished = true;
     _timer?.cancel();
+    final finishedEarly = _remainingSeconds > 0;
+    if (finishedEarly) {
+      NotificationService.instance.cancelFocusEnd();
+    }
     final elapsedSeconds =
         (widget.task.durationMinutes * 60) - _remainingSeconds;
     widget.appState.completeFocusSession(
