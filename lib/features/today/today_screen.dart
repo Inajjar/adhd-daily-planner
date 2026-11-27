@@ -344,7 +344,7 @@ class TaskCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: task.isFocus ? const Color(0xFFEAF3FF) : Colors.white,
+      color: task.isFocus ? const Color(0xFFEEF0FF) : Colors.white,
       borderRadius: BorderRadius.circular(24),
       child: InkWell(
         borderRadius: BorderRadius.circular(24),
@@ -484,7 +484,7 @@ class _TaskEditorSheetState extends State<TaskEditorSheet> {
             if (_microSteps.isNotEmpty) ...[
               const SizedBox(height: 12),
               Card(
-                color: const Color(0xFFF8FBFF),
+                color: const Color(0xFFF8F8FF),
                 child: Padding(
                   padding: const EdgeInsets.all(16),
                   child: Column(
@@ -809,7 +809,7 @@ class _OverwhelmedScreenState extends State<OverwhelmedScreen> {
                       ),
                       const SizedBox(height: 16),
                       Card(
-                        color: const Color(0xFFF3F8FF),
+                        color: const Color(0xFFF4F5FF),
                         child: Padding(
                           padding: const EdgeInsets.all(20),
                           child: Column(
@@ -886,7 +886,7 @@ class _PlanningInsightCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Card(
       margin: const EdgeInsets.only(bottom: 16),
-      color: const Color(0xFFF3F8FF),
+      color: const Color(0xFFF4F5FF),
       child: Padding(
         padding: const EdgeInsets.all(18),
         child: Column(
@@ -967,7 +967,7 @@ class _DailyAiPlanCardState extends State<_DailyAiPlanCard> {
     final plan = _plan ?? widget.appState.generateDailyPlanFallback();
     return Card(
       key: widget.markerKey,
-      color: const Color(0xFFF3F8FF),
+      color: const Color(0xFFF4F5FF),
       child: Padding(
         padding: const EdgeInsets.all(20),
         child: Column(

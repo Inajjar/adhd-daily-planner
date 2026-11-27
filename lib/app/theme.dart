@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 ThemeData buildAdhdDailyPlannerTheme() {
-  const primary = Color(0xFF0A84FF);
-  const softBlue = Color(0xFFEAF3FF);
+  const primary = Color(0xFF4363F5);
+  const softBlue = Color(0xFFEEF0FF);
   const calm = Color(0xFFF6F8FB);
 
   final scheme = ColorScheme.fromSeed(
@@ -36,6 +37,9 @@ ThemeData buildAdhdDailyPlannerTheme() {
       backgroundColor: Colors.transparent,
       elevation: 0,
       surfaceTintColor: Colors.transparent,
+      // A transparent app bar makes Flutter pick light status bar icons,
+      // which are invisible on the light background.
+      systemOverlayStyle: SystemUiOverlayStyle.dark,
     ),
     cardTheme: CardThemeData(
       color: Colors.white,

@@ -14,7 +14,16 @@ class OnboardingFlow extends StatefulWidget {
 
 class _OnboardingFlowState extends State<OnboardingFlow> {
   final PageController _controller = PageController();
-  final TextEditingController _brainDumpController = TextEditingController();
+  // Build with --dart-define=DEMO_DATA=true to pre-fill sample tasks for
+  // App Store screenshots. Always false in normal builds.
+  static const bool _demoData = bool.fromEnvironment('DEMO_DATA');
+  final TextEditingController _brainDumpController = TextEditingController(
+    text:
+        _demoData
+            ? 'Reply to Sarah\'s email\nBook dentist appointment\nClean the kitchen\n'
+                'Finish project report\nPay electricity bill'
+            : null,
+  );
 
   final List<String> _options = const <String>[
     'Focus',
@@ -40,46 +49,51 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
       animation: widget.appState,
       builder: (context, _) {
         return Scaffold(
-          body: DecoratedBox(
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: <Color>[Color(0xFFF8FBFF), Color(0xFFE8F3FF)],
+          body: GestureDetector(
+            // Tapping outside the text field dismisses the keyboard.
+            onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
+            behavior: HitTestBehavior.translucent,
+            child: DecoratedBox(
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: <Color>[Color(0xFFF8F8FF), Color(0xFFE9ECFF)],
+                ),
               ),
-            ),
-            child: SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'ADHD Daily Planner',
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        color: Theme.of(context).colorScheme.primary,
+              child: SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'ADHD Daily Planner',
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          color: Theme.of(context).colorScheme.primary,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 20),
-                    LinearProgressIndicator(
-                      value: (_pageIndex + 1) / 4,
-                      minHeight: 10,
-                      borderRadius: BorderRadius.circular(99),
-                    ),
-                    const SizedBox(height: 28),
-                    Expanded(
-                      child: PageView(
-                        controller: _controller,
-                        physics: const NeverScrollableScrollPhysics(),
-                        children: <Widget>[
-                          _buildWelcomeStep(context),
-                          _buildNeedHelpStep(context),
-                          _buildBrainDumpStep(context),
-                          _buildPlanStep(context),
-                        ],
+                      const SizedBox(height: 20),
+                      LinearProgressIndicator(
+                        value: (_pageIndex + 1) / 4,
+                        minHeight: 10,
+                        borderRadius: BorderRadius.circular(99),
                       ),
-                    ),
-                  ],
+                      const SizedBox(height: 28),
+                      Expanded(
+                        child: PageView(
+                          controller: _controller,
+                          physics: const NeverScrollableScrollPhysics(),
+                          children: <Widget>[
+                            _buildWelcomeStep(context),
+                            _buildNeedHelpStep(context),
+                            _buildBrainDumpStep(context),
+                            _buildPlanStep(context),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -106,7 +120,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
           children: [
             CircleAvatar(
               radius: 34,
-              backgroundColor: Color(0xFFEAF3FF),
+              backgroundColor: Color(0xFFEEF0FF),
               child: Icon(Icons.bolt_rounded, size: 34),
             ),
             Spacer(),
@@ -131,33 +145,40 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
               final selected = option == _selectedOption;
               return Padding(
                 padding: const EdgeInsets.only(bottom: 12),
-                child: InkWell(
-                  onTap: () => setState(() => _selectedOption = option),
-                  borderRadius: BorderRadius.circular(24),
-                  child: Ink(
-                    padding: const EdgeInsets.all(20),
-                    decoration: BoxDecoration(
-                      color: selected ? const Color(0xFF0A84FF) : Colors.white,
-                      borderRadius: BorderRadius.circular(24),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          _iconForOption(option),
-                          color: selected ? Colors.white : Colors.black87,
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Text(
-                            option,
-                            style: TextStyle(
-                              fontSize: 17,
-                              fontWeight: FontWeight.w700,
-                              color: selected ? Colors.white : Colors.black87,
+                // Ink paints on the nearest Material; without this one the
+                // decoration is drawn under the page gradient and the selected
+                // option shows white text on a light background.
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: InkWell(
+                    onTap: () => setState(() => _selectedOption = option),
+                    borderRadius: BorderRadius.circular(24),
+                    child: Ink(
+                      padding: const EdgeInsets.all(20),
+                      decoration: BoxDecoration(
+                        color:
+                            selected ? const Color(0xFF4363F5) : Colors.white,
+                        borderRadius: BorderRadius.circular(24),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            _iconForOption(option),
+                            color: selected ? Colors.white : Colors.black87,
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Text(
+                              option,
+                              style: TextStyle(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w700,
+                                color: selected ? Colors.white : Colors.black87,
+                              ),
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -300,6 +321,9 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
     if (_pageIndex >= 3) {
       return;
     }
+    // Close the keyboard from the brain dump step, otherwise it stays open
+    // and covers the generated plan on the next page.
+    FocusManager.instance.primaryFocus?.unfocus();
     setState(() => _pageIndex += 1);
     _controller.animateToPage(
       _pageIndex,

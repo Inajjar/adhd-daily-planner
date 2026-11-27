@@ -271,12 +271,12 @@ class _PremiumScreenState extends State<PremiumScreen> {
         padding: const EdgeInsets.all(18),
         decoration: BoxDecoration(
           color: isSelected
-              ? const Color(0xFFF1F7FF)
+              ? const Color(0xFFF2F3FF)
               : const Color(0xFFF8FAFC),
           borderRadius: BorderRadius.circular(24),
           border: Border.all(
             color: isSelected
-                ? const Color(0xFF0A84FF)
+                ? const Color(0xFF4363F5)
                 : const Color(0xFFDDE4F0),
             width: isSelected ? 2 : 1,
           ),
@@ -286,7 +286,7 @@ class _PremiumScreenState extends State<PremiumScreen> {
             Icon(
               isSelected ? Icons.radio_button_checked : Icons.circle_outlined,
               color: isAvailable
-                  ? const Color(0xFF0A84FF)
+                  ? const Color(0xFF4363F5)
                   : const Color(0xFF98A2B3),
             ),
             const SizedBox(width: 12),
@@ -320,7 +320,7 @@ class _PremiumScreenState extends State<PremiumScreen> {
                             style: GoogleFonts.inter(
                               fontSize: 11,
                               fontWeight: FontWeight.w700,
-                              color: const Color(0xFF0A84FF),
+                              color: const Color(0xFF4363F5),
                             ),
                           ),
                         ),
@@ -369,7 +369,7 @@ class _PremiumScreenState extends State<PremiumScreen> {
             onPressed:
                 _isPurchasing || !_isAvailable(_selectedPlan) ? null : _purchase,
             style: FilledButton.styleFrom(
-              backgroundColor: const Color(0xFF0A84FF),
+              backgroundColor: const Color(0xFF4363F5),
               foregroundColor: Colors.white,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(22),
@@ -514,7 +514,7 @@ class _PremiumScreenState extends State<PremiumScreen> {
                   height: 16,
                   child: CircularProgressIndicator(
                     strokeWidth: 2,
-                    color: Color(0xFF0A84FF),
+                    color: Color(0xFF4363F5),
                   ),
                 )
               : Text(

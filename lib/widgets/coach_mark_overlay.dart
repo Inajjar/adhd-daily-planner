@@ -5,7 +5,7 @@ class CoachMarkStep {
     required this.targetKey,
     required this.title,
     required this.description,
-    this.accentColor = const Color(0xFF1D8BF1),
+    this.accentColor = const Color(0xFF4363F5),
   });
 
   final GlobalKey targetKey;
