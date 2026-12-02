@@ -1,6 +1,10 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../../app/brand.dart';
 
 import '../../models/planning_insight.dart';
 import '../../models/task_item.dart';
@@ -8,6 +12,7 @@ import '../../services/notification_service.dart';
 import '../../state/app_state.dart';
 import '../../widgets/coach_mark_overlay.dart';
 import '../premium/premium_screen.dart';
+import 'today_parts.dart';
 import '../../widgets/tutorial_wrapper.dart';
 
 final GlobalKey _progressCardKey = GlobalKey(debugLabel: 'today-progress');
@@ -29,7 +34,39 @@ class TodayScreen extends StatelessWidget {
       animation: appState,
       builder: (context, _) {
         final tasks = appState.todayTasks;
-        final completedCount = appState.completedTasksToday;
+        final openTasks = tasks.where((task) => !task.isCompleted).toList();
+        final hasPlan =
+            appState.hasDailyAiPlan && appState.dailyFocusTasks.isNotEmpty;
+        final nextTask =
+            openTasks.isEmpty
+                ? null
+                : (hasPlan ? appState.dailyFocusTasks.first : openTasks.first);
+
+        Widget taskRow(TaskItem task, int index) {
+          return KeyedSubtree(
+            key: index == 0 ? _firstTaskKey : null,
+            child: Dismissible(
+              key: ValueKey(task.id),
+              direction: DismissDirection.endToStart,
+              background: Container(
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFE7E5),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                alignment: Alignment.centerRight,
+                padding: const EdgeInsets.only(right: 24),
+                child: const Icon(Icons.delete_outline),
+              ),
+              onDismissed: (_) => appState.deleteTask(task.id),
+              child: TaskCard(
+                task: task,
+                onToggle: () => appState.toggleTask(task),
+                onStart: () => _openFocusMode(context, task),
+                onEdit: () => _openEditTask(context, task),
+              ),
+            ),
+          );
+        }
 
         return TutorialWrapper(
           tutorialId: 'today_home',
@@ -38,176 +75,78 @@ class TodayScreen extends StatelessWidget {
             floatingActionButton: FloatingActionButton(
               key: _fabKey,
               heroTag: null,
+              tooltip: 'Add task',
               onPressed: () => _openAddTask(context),
-              child: const Icon(Icons.add),
+              child: const Icon(Icons.add_rounded, size: 28),
             ),
-            body: SafeArea(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 100),
-                children: [
-                  Row(
+            body: ListView(
+              padding: const EdgeInsets.only(bottom: 110),
+              children: [
+                TodayHeader(appState: appState, progressKey: _progressCardKey),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Expanded(
-                        child: Text(
-                          'Today',
-                          style: Theme.of(context).textTheme.displaySmall,
+                      if (tasks.isEmpty)
+                        EmptyTodayCard(
+                          onBrainDump: () => _openBrainDump(context),
+                          onAdd: () => _openAddTask(context),
+                        )
+                      else if (nextTask == null)
+                        AllDoneCard(onAdd: () => _openAddTask(context))
+                      else
+                        NextStepCard(
+                          key: ValueKey('next-${nextTask.id}'),
+                          appState: appState,
+                          task: nextTask,
+                          onStart: (task) => _openFocusMode(context, task),
                         ),
+                      const SizedBox(height: 28),
+                      if (hasPlan)
+                        FocusPlanSection(
+                          markerKey: _dailyPlanKey,
+                          appState: appState,
+                          taskBuilder: taskRow,
+                        )
+                      else if (tasks.isNotEmpty) ...[
+                        SectionTitle(
+                          title: 'Your list',
+                          subtitle:
+                              '${openTasks.length} to do · swipe left to delete',
+                        ),
+                        for (final entry in tasks.asMap().entries)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: taskRow(entry.value, entry.key),
+                          ),
+                      ],
+                      const SizedBox(height: 18),
+                      const SectionTitle(title: 'When it\'s too much'),
+                      TodayTools(
+                        locked: !appState.hasOverwhelmDetector,
+                        brainDumpKey: _brainDumpKey,
+                        overwhelmedKey: _overwhelmedKey,
+                        onBrainDump: () => _openBrainDump(context),
+                        onOverwhelmed: () => _openOverwhelmed(context),
+                        onEmergency: () => _openEmergencyMode(context),
                       ),
-                      _Pill(label: '${appState.streak}d'),
+                      const SizedBox(height: 24),
+                      if (appState.hasEnergyMatching)
+                        EnergyCard(key: _energyMatchingKey, appState: appState),
+                      if (appState.hasAutoRescheduler &&
+                          openTasks.isNotEmpty) ...[
+                        const SizedBox(height: 14),
+                        PlanTomorrowCard(appState: appState),
+                      ],
+                      if (!appState.hasPremium) ...[
+                        const SizedBox(height: 14),
+                        PremiumBanner(onTap: () => _openPremium(context)),
+                      ],
                     ],
                   ),
-                  const SizedBox(height: 20),
-                  Card(
-                    key: _progressCardKey,
-                    child: Padding(
-                      padding: const EdgeInsets.all(20),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '$completedCount/${tasks.length}',
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
-                          const SizedBox(height: 12),
-                          LinearProgressIndicator(
-                            value: appState.todayProgress,
-                            minHeight: 10,
-                            borderRadius: BorderRadius.circular(99),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  if (appState.hasDailyAiPlan &&
-                      appState.dailyFocusTasks.isNotEmpty)
-                    _DailyAiPlanCard(
-                      key: ValueKey(
-                        'daily-plan-${appState.currentEnergy.name}-${appState.completedTasksToday}-${appState.totalTasksToday}',
-                      ),
-                      markerKey: _dailyPlanKey,
-                      appState: appState,
-                    )
-                  else
-                    _LockedPremiumCard(
-                      markerKey: _dailyPlanKey,
-                      title: 'Daily AI Plan',
-                      subtitle: 'Unlock your top tasks for today.',
-                      onPressed: () => _openPremium(context),
-                    ),
-                  const SizedBox(height: 16),
-                  if (appState.hasSmartReminders)
-                    _SmartReminderCard(
-                      key: ValueKey(
-                        'smart-reminder-${appState.currentEnergy.name}-${appState.completedTasksToday}-${appState.totalTasksToday}',
-                      ),
-                      appState: appState,
-                    )
-                  else
-                    _LockedPremiumCard(
-                      title: 'Smart Reminder',
-                      subtitle: 'Unlock the next best nudge.',
-                      onPressed: () => _openPremium(context),
-                    ),
-                  const SizedBox(height: 16),
-                  Column(
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              key: _brainDumpKey,
-                              onPressed: () => _openBrainDump(context),
-                              icon: const Icon(Icons.psychology_alt_outlined),
-                              label: const Text('Brain Dump'),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              key: _overwhelmedKey,
-                              onPressed: () => _openOverwhelmed(context),
-                              icon: const Icon(Icons.favorite_outline),
-                              label: const Text('Overwhelmed'),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      SizedBox(
-                        width: double.infinity,
-                        child: OutlinedButton.icon(
-                          onPressed: () => _openEmergencyMode(context),
-                          icon: const Icon(Icons.warning_amber_outlined),
-                          label: const Text('Emergency Mode'),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  if (appState.hasEnergyMatching)
-                    _EnergyMatchingCard(
-                      key: _energyMatchingKey,
-                      appState: appState,
-                    )
-                  else
-                    _LockedPremiumCard(
-                      markerKey: _energyMatchingKey,
-                      title: 'Energy Matching',
-                      subtitle: 'Unlock task matching for your energy.',
-                      onPressed: () => _openPremium(context),
-                    ),
-                  const SizedBox(height: 16),
-                  if (appState.hasAutoRescheduler &&
-                      appState.todayTasks.any((task) => !task.isCompleted))
-                    _AutoReschedulerCard(
-                      key: ValueKey(
-                        'auto-rescheduler-${appState.completedTasksToday}-${appState.totalTasksToday}',
-                      ),
-                      appState: appState,
-                    )
-                  else if (appState.todayTasks.any((task) => !task.isCompleted))
-                    _LockedPremiumCard(
-                      title: 'Auto Rescheduler',
-                      subtitle: 'Unlock tomorrow planning.',
-                      onPressed: () => _openPremium(context),
-                    ),
-                  const SizedBox(height: 18),
-                  if (tasks.isEmpty)
-                    const _EmptyTodayState()
-                  else
-                    ...tasks.asMap().entries.map(
-                      (entry) => Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: KeyedSubtree(
-                          key: entry.key == 0 ? _firstTaskKey : null,
-                          child: Dismissible(
-                            key: ValueKey(entry.value.id),
-                            direction: DismissDirection.endToStart,
-                            background: Container(
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFFFE7E5),
-                                borderRadius: BorderRadius.circular(24),
-                              ),
-                              alignment: Alignment.centerRight,
-                              padding: const EdgeInsets.only(right: 24),
-                              child: const Icon(Icons.delete_outline),
-                            ),
-                            onDismissed:
-                                (_) => appState.deleteTask(entry.value.id),
-                            child: TaskCard(
-                              task: entry.value,
-                              onToggle: () => appState.toggleTask(entry.value),
-                              onStart:
-                                  () => _openFocusMode(context, entry.value),
-                              onEdit: () => _openEditTask(context, entry.value),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         );
@@ -321,79 +260,6 @@ class TodayScreen extends StatelessWidget {
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => EmergencyModeScreen(appState: appState),
-      ),
-    );
-  }
-
-}
-
-class TaskCard extends StatelessWidget {
-  const TaskCard({
-    super.key,
-    required this.task,
-    required this.onToggle,
-    required this.onStart,
-    required this.onEdit,
-  });
-
-  final TaskItem task;
-  final VoidCallback onToggle;
-  final VoidCallback onStart;
-  final VoidCallback onEdit;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: task.isFocus ? const Color(0xFFEEF0FF) : Colors.white,
-      borderRadius: BorderRadius.circular(24),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(24),
-        onTap: onEdit,
-        child: Padding(
-          padding: const EdgeInsets.all(18),
-          child: Row(
-            children: [
-              InkWell(
-                onTap: onToggle,
-                borderRadius: BorderRadius.circular(99),
-                child: Icon(
-                  task.isCompleted ? Icons.check_circle : Icons.circle_outlined,
-                  color: task.isCompleted ? Colors.green : Colors.black54,
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      task.title,
-                      style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w700,
-                        color:
-                            task.isCompleted ? Colors.black38 : Colors.black87,
-                        decoration:
-                            task.isCompleted
-                                ? TextDecoration.lineThrough
-                                : null,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      '${task.durationMinutes} min',
-                      style: const TextStyle(color: Colors.black54),
-                    ),
-                  ],
-                ),
-              ),
-              FilledButton.tonal(
-                onPressed: task.isCompleted ? null : onStart,
-                child: const Text('Start'),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }
@@ -684,9 +550,7 @@ class _BrainDumpScreenState extends State<BrainDumpScreen> {
               if (!widget.appState.canUseBrainDumpToday &&
                   !widget.appState.hasPremium) ...[
                 const SizedBox(height: 12),
-                const Text(
-                  'Limit reached today.',
-                ),
+                const Text('Limit reached today.'),
               ],
               if (!widget.appState.hasAiPrioritySuggestions) ...[
                 const SizedBox(height: 12),
@@ -788,74 +652,132 @@ class _OverwhelmedScreenState extends State<OverwhelmedScreen> {
     final recommendation = _recommendation;
     final task = recommendation?.task;
 
+    Future<void> start(TaskItem task) async {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          fullscreenDialog: true,
+          builder: (_) => FocusModeScreen(task: task, appState: appState),
+        ),
+      );
+    }
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Overwhelmed')),
+      appBar: AppBar(),
       body: SafeArea(
+        top: false,
         child: Padding(
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
           child:
               _isLoading
                   ? const Center(child: CircularProgressIndicator())
                   : recommendation == null || task == null
-                  ? const Center(
-                    child: Text('No open task to suggest right now.'),
+                  ? Center(
+                    child: Text(
+                      'Nothing open on your list. You can rest.',
+                      style: Theme.of(context).textTheme.titleLarge,
+                      textAlign: TextAlign.center,
+                    ),
                   )
                   : Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Recommended task',
-                        style: Theme.of(context).textTheme.headlineMedium,
+                        'Breathe.\nJust one thing.',
+                        style: Theme.of(context).textTheme.displaySmall,
                       ),
-                      const SizedBox(height: 16),
-                      Card(
-                        color: const Color(0xFFF4F5FF),
-                        child: Padding(
-                          padding: const EdgeInsets.all(20),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                task.title,
-                                style: Theme.of(context).textTheme.titleLarge,
+                      const SizedBox(height: 10),
+                      Text(
+                        'Ignore everything else. ${recommendation.explanation}',
+                        style: Theme.of(
+                          context,
+                        ).textTheme.bodyLarge?.copyWith(color: Brand.inkSoft),
+                      ),
+                      const SizedBox(height: 28),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(22),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(28),
+                          boxShadow: Brand.softShadow,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Do only this',
+                              style: TextStyle(
+                                color: Brand.indigo,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
                               ),
-                              const SizedBox(height: 8),
-                              Text(
-                                '${recommendation.estimatedMinutes} min • ${_energyLabel(recommendation.energy)} energy',
-                              ),
-                            ],
-                          ),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              task.title,
+                              style: Theme.of(context).textTheme.headlineMedium,
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              '${recommendation.estimatedMinutes} min · ${_energyLabel(recommendation.energy)} energy',
+                              style: Theme.of(context).textTheme.bodyMedium,
+                            ),
+                            const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 18),
+                              child: Divider(height: 1),
+                            ),
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Container(
+                                  width: 40,
+                                  height: 40,
+                                  decoration: const BoxDecoration(
+                                    color: Brand.tint,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: const Icon(
+                                    Icons.directions_walk_rounded,
+                                    color: Brand.indigo,
+                                  ),
+                                ),
+                                const SizedBox(width: 14),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'Your first tiny step',
+                                        style:
+                                            Theme.of(
+                                              context,
+                                            ).textTheme.bodyMedium,
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        recommendation.microStep,
+                                        style:
+                                            Theme.of(
+                                              context,
+                                            ).textTheme.titleLarge,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
                         ),
                       ),
-                      const SizedBox(height: 16),
-                      Text(
-                        'Ignore everything else.',
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                      const SizedBox(height: 8),
-                      Text(recommendation.explanation),
-                      const SizedBox(height: 20),
-                      Text(
-                        'First micro-step',
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                      const SizedBox(height: 8),
-                      Text(recommendation.microStep),
                       const Spacer(),
-                      FilledButton(
-                        onPressed: () async {
-                          await Navigator.of(context).push<void>(
-                            MaterialPageRoute(
-                              fullscreenDialog: true,
-                              builder:
-                                  (_) => FocusModeScreen(
-                                    task: task,
-                                    appState: appState,
-                                  ),
-                            ),
-                          );
-                        },
-                        child: const Text('Start Task'),
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton.icon(
+                          onPressed: () => start(task),
+                          icon: const Icon(Icons.play_arrow_rounded, size: 26),
+                          label: const Text('Start this task'),
+                        ),
                       ),
                     ],
                   ),
@@ -932,320 +854,6 @@ class _PlanningInsightCard extends StatelessWidget {
   }
 }
 
-class _DailyAiPlanCard extends StatefulWidget {
-  const _DailyAiPlanCard({super.key, required this.appState, this.markerKey});
-
-  final AppState appState;
-  final Key? markerKey;
-
-  @override
-  State<_DailyAiPlanCard> createState() => _DailyAiPlanCardState();
-}
-
-class _DailyAiPlanCardState extends State<_DailyAiPlanCard> {
-  DailyPlanRecommendation? _plan;
-
-  @override
-  void initState() {
-    super.initState();
-    _loadPlan();
-  }
-
-  @override
-  void didUpdateWidget(covariant _DailyAiPlanCard oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.appState.currentEnergy != widget.appState.currentEnergy ||
-        oldWidget.appState.totalTasksToday != widget.appState.totalTasksToday ||
-        oldWidget.appState.completedTasksToday !=
-            widget.appState.completedTasksToday) {
-      _loadPlan();
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final plan = _plan ?? widget.appState.generateDailyPlanFallback();
-    return Card(
-      key: widget.markerKey,
-      color: const Color(0xFFF4F5FF),
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Focus',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            const SizedBox(height: 12),
-            ...plan.tasks.asMap().entries.map(
-              (entry) => Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Text(
-                  '${entry.key + 1}. ${entry.value.title} (${entry.value.durationMinutes} min)',
-                  style: const TextStyle(fontWeight: FontWeight.w700),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Future<void> _loadPlan() async {
-    final plan = await widget.appState.generateDailyPlanWithAi();
-    if (!mounted) {
-      return;
-    }
-    setState(() {
-      _plan = plan;
-    });
-  }
-}
-
-class _SmartReminderCard extends StatefulWidget {
-  const _SmartReminderCard({super.key, required this.appState});
-
-  final AppState appState;
-
-  @override
-  State<_SmartReminderCard> createState() => _SmartReminderCardState();
-}
-
-class _SmartReminderCardState extends State<_SmartReminderCard> {
-  ReminderSuggestion? _reminder;
-  bool _isLoading = true;
-
-  @override
-  void initState() {
-    super.initState();
-    _loadReminder();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final reminder = _reminder ?? widget.appState.smartReminderFallback;
-    return Card(
-      color: const Color(0xFFFFF7E8),
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Next',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              reminder.title,
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: 14),
-            Row(
-              children: [
-                Expanded(
-                  child: FilledButton(
-                    onPressed: _isLoading ? null : _loadReminder,
-                    child: Text(_isLoading ? '...' : reminder.actionLabel),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Future<void> _loadReminder() async {
-    setState(() => _isLoading = true);
-    final reminder = await widget.appState.generateSmartReminderWithAi();
-    if (!mounted) {
-      return;
-    }
-    setState(() {
-      _reminder = reminder;
-      _isLoading = false;
-    });
-  }
-}
-
-class _AutoReschedulerCard extends StatefulWidget {
-  const _AutoReschedulerCard({super.key, required this.appState});
-
-  final AppState appState;
-
-  @override
-  State<_AutoReschedulerCard> createState() => _AutoReschedulerCardState();
-}
-
-class _AutoReschedulerCardState extends State<_AutoReschedulerCard> {
-  bool _isApplying = false;
-  ReschedulePlan? _lastPlan;
-
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Auto Rescheduler',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            const SizedBox(height: 8),
-            const Text('Plan tomorrow fast.'),
-            if (_lastPlan != null) ...[
-              const SizedBox(height: 12),
-              ..._lastPlan!.tomorrow
-                  .take(3)
-                  .map(
-                    (item) => Padding(
-                      padding: const EdgeInsets.only(bottom: 6),
-                      child: Text('• ${item.task.title}'),
-                    ),
-                  ),
-            ],
-            const SizedBox(height: 14),
-            FilledButton(
-              onPressed: _isApplying ? null : _applyReschedule,
-              child: Text(_isApplying ? 'Rescheduling...' : 'Plan Tomorrow'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Future<void> _applyReschedule() async {
-    setState(() => _isApplying = true);
-    final plan = await widget.appState.applyAutoRescheduler();
-    if (!mounted) {
-      return;
-    }
-    setState(() {
-      _lastPlan = plan;
-      _isApplying = false;
-    });
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'Tomorrow is ready with ${plan.tomorrow.length} prioritized tasks.',
-        ),
-      ),
-    );
-  }
-}
-
-class _EnergyMatchingCard extends StatelessWidget {
-  const _EnergyMatchingCard({super.key, required this.appState});
-
-  final AppState appState;
-
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Energy Matching',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            const SizedBox(height: 8),
-            const Text('Current Energy'),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              children:
-                  TaskEnergy.values.map((energy) {
-                    return ChoiceChip(
-                      label: Text(_energyLabel(energy)),
-                      selected: appState.currentEnergy == energy,
-                      onSelected: (_) => appState.setCurrentEnergy(energy),
-                    );
-                  }).toList(),
-            ),
-            const SizedBox(height: 14),
-            Text(
-              'Recommended now',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: 8),
-            ...appState.energyMatchedTasks
-                .take(3)
-                .map(
-                  (task) => Padding(
-                    padding: const EdgeInsets.only(bottom: 6),
-                    child: Text(
-                      '✓ ${task.title} • ${task.durationMinutes} min',
-                    ),
-                  ),
-                ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _LockedPremiumCard extends StatelessWidget {
-  const _LockedPremiumCard({
-    required this.title,
-    required this.subtitle,
-    required this.onPressed,
-    this.markerKey,
-  });
-
-  final String title;
-  final String subtitle;
-  final VoidCallback onPressed;
-  final Key? markerKey;
-
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      key: markerKey,
-      color: const Color(0xFFF8FAFC),
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    title,
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                ),
-                IconButton(
-                  onPressed: onPressed,
-                  icon: const Icon(
-                    Icons.lock_outline,
-                    color: Color(0xFF667085),
-                  ),
-                  visualDensity: VisualDensity.compact,
-                  tooltip: 'Open Premium',
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text(subtitle),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class _PremiumLockRow extends StatelessWidget {
   const _PremiumLockRow({
     required this.title,
@@ -1274,10 +882,7 @@ class _PremiumLockRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  title,
-                  style: Theme.of(context).textTheme.titleSmall,
-                ),
+                Text(title, style: Theme.of(context).textTheme.titleSmall),
                 Text(
                   subtitle,
                   style: const TextStyle(color: Color(0xFF667085)),
@@ -1471,75 +1076,148 @@ class _FocusModeScreenState extends State<FocusModeScreen> {
     final progress =
         totalSeconds == 0 ? 0.0 : 1 - (_remainingSeconds / totalSeconds);
 
+    Future<void> exit() async {
+      final shouldExit = await _confirmExit(context);
+      if (shouldExit && context.mounted) {
+        widget.appState.clearFocus();
+        Navigator.of(context).pop();
+      }
+    }
+
     return PopScope(
       canPop: false,
-      onPopInvokedWithResult: (_, __) async {
-        final shouldExit = await _confirmExit(context);
-        if (shouldExit && context.mounted) {
-          widget.appState.clearFocus();
-          Navigator.of(context).pop();
-        }
-      },
-      child: Scaffold(
-        backgroundColor: Colors.white,
-        body: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              children: [
-                Align(
-                  alignment: Alignment.topRight,
-                  child: TextButton(
-                    onPressed: () async {
-                      final shouldExit = await _confirmExit(context);
-                      if (shouldExit && context.mounted) {
-                        widget.appState.clearFocus();
-                        Navigator.of(context).pop();
-                      }
-                    },
-                    child: const Text('Exit'),
-                  ),
-                ),
-                const Spacer(),
-                Text(
-                  widget.task.title,
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.headlineMedium,
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  _formatTime(_remainingSeconds),
-                  style: const TextStyle(
-                    fontSize: 64,
-                    fontWeight: FontWeight.w800,
-                    fontFamily: 'monospace',
-                  ),
-                ),
-                const SizedBox(height: 24),
-                LinearProgressIndicator(
-                  value: progress,
-                  minHeight: 14,
-                  borderRadius: BorderRadius.circular(99),
-                ),
-                const Spacer(),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: _togglePause,
-                        child: Text(_isPaused ? 'Resume' : 'Pause'),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: FilledButton(
-                        onPressed: _completeSession,
-                        child: const Text('Complete'),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
+      onPopInvokedWithResult: (_, __) => exit(),
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.light,
+        child: Scaffold(
+          body: DecoratedBox(
+            decoration: const BoxDecoration(gradient: Brand.gradient),
+            child: SafeArea(
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 350),
+                child:
+                    _isFinished
+                        ? const _FocusDone(key: ValueKey('done'))
+                        : Padding(
+                          key: const ValueKey('timer'),
+                          padding: const EdgeInsets.fromLTRB(16, 8, 24, 24),
+                          child: Column(
+                            children: [
+                              Align(
+                                alignment: Alignment.centerLeft,
+                                child: IconButton(
+                                  onPressed: exit,
+                                  tooltip: 'Exit focus',
+                                  color: Colors.white,
+                                  icon: const Icon(
+                                    Icons.close_rounded,
+                                    size: 28,
+                                  ),
+                                ),
+                              ),
+                              const Spacer(),
+                              Padding(
+                                padding: const EdgeInsets.only(left: 8),
+                                child: Text(
+                                  widget.task.title,
+                                  textAlign: TextAlign.center,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .headlineMedium
+                                      ?.copyWith(color: Colors.white),
+                                ),
+                              ),
+                              const SizedBox(height: 36),
+                              SizedBox(
+                                width: 290,
+                                height: 290,
+                                child: CustomPaint(
+                                  painter: _RingPainter(progress: progress),
+                                  child: Center(
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          _formatTime(_remainingSeconds),
+                                          style: const TextStyle(
+                                            fontFamily: Brand.display,
+                                            fontSize: 72,
+                                            fontWeight: FontWeight.w800,
+                                            letterSpacing: -2,
+                                            color: Colors.white,
+                                            fontFeatures: [
+                                              FontFeature.tabularFigures(),
+                                            ],
+                                          ),
+                                        ),
+                                        Text(
+                                          _isPaused
+                                              ? 'Paused'
+                                              : 'of ${widget.task.durationMinutes} min',
+                                          style: TextStyle(
+                                            fontSize: 16,
+                                            fontWeight: FontWeight.w600,
+                                            color: Colors.white.withValues(
+                                              alpha: 0.8,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 28),
+                              Text(
+                                'Just this. Nothing else right now.',
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  color: Colors.white.withValues(alpha: 0.85),
+                                ),
+                              ),
+                              const Spacer(),
+                              Padding(
+                                padding: const EdgeInsets.only(left: 8),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: OutlinedButton(
+                                        onPressed: _togglePause,
+                                        style: OutlinedButton.styleFrom(
+                                          foregroundColor: Colors.white,
+                                          side: BorderSide(
+                                            color: Colors.white.withValues(
+                                              alpha: 0.5,
+                                            ),
+                                            width: 1.5,
+                                          ),
+                                          minimumSize: const Size(0, 56),
+                                        ),
+                                        child: Text(
+                                          _isPaused ? 'Resume' : 'Pause',
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      flex: 2,
+                                      child: FilledButton.icon(
+                                        onPressed: _completeSession,
+                                        style: FilledButton.styleFrom(
+                                          backgroundColor: Colors.white,
+                                          foregroundColor: Brand.indigo,
+                                        ),
+                                        icon: const Icon(Icons.check_rounded),
+                                        label: const Text('Done'),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+              ),
             ),
           ),
         ),
@@ -1603,7 +1281,13 @@ class _FocusModeScreenState extends State<FocusModeScreen> {
       startTime: _startedAt,
       elapsedSeconds: elapsedSeconds,
     );
-    Navigator.of(context).pop();
+    // A short "done" moment before going back to Today.
+    setState(() {});
+    Future<void>.delayed(const Duration(milliseconds: 1400), () {
+      if (mounted) {
+        Navigator.of(context).pop();
+      }
+    });
   }
 
   Future<bool> _confirmExit(BuildContext context) async {
@@ -1612,9 +1296,7 @@ class _FocusModeScreenState extends State<FocusModeScreen> {
           builder:
               (context) => AlertDialog(
                 title: const Text('Exit focus mode?'),
-                content: const Text(
-                  'This session will not be saved.',
-                ),
+                content: const Text('This session will not be saved.'),
                 actions: [
                   TextButton(
                     onPressed: () => Navigator.of(context).pop(false),
@@ -1637,41 +1319,80 @@ class _FocusModeScreenState extends State<FocusModeScreen> {
   }
 }
 
-class _Pill extends StatelessWidget {
-  const _Pill({required this.label});
+class _RingPainter extends CustomPainter {
+  _RingPainter({required this.progress});
 
-  final String label;
+  final double progress;
 
   @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: Text(label, style: Theme.of(context).textTheme.titleMedium),
+  void paint(Canvas canvas, Size size) {
+    const stroke = 14.0;
+    final rect = Offset.zero & size;
+    final ring = rect.deflate(stroke / 2);
+    canvas.drawArc(
+      ring,
+      0,
+      2 * math.pi,
+      false,
+      Paint()
+        ..color = Colors.white.withValues(alpha: 0.2)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = stroke,
     );
+    if (progress > 0) {
+      canvas.drawArc(
+        ring,
+        -math.pi / 2,
+        2 * math.pi * progress.clamp(0.0, 1.0),
+        false,
+        Paint()
+          ..color = Colors.white
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = stroke
+          ..strokeCap = StrokeCap.round,
+      );
+    }
   }
+
+  @override
+  bool shouldRepaint(_RingPainter old) => old.progress != progress;
 }
 
-class _EmptyTodayState extends StatelessWidget {
-  const _EmptyTodayState();
+class _FocusDone extends StatelessWidget {
+  const _FocusDone({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
+    return Center(
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0.6, end: 1),
+        duration: const Duration(milliseconds: 450),
+        curve: Curves.easeOutBack,
+        builder:
+            (context, scale, child) =>
+                Transform.scale(scale: scale, child: child),
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.inbox_outlined, size: 40),
-            const SizedBox(height: 12),
-            Text('No tasks', style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: 8),
-            const Text(
-              'Tap + or Brain Dump.',
-              textAlign: TextAlign.center,
+            Container(
+              width: 120,
+              height: 120,
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.check_rounded,
+                size: 72,
+                color: Brand.violet,
+              ),
+            ),
+            const SizedBox(height: 24),
+            Text(
+              'One thing done.',
+              style: Theme.of(
+                context,
+              ).textTheme.displaySmall?.copyWith(color: Colors.white),
             ),
           ],
         ),

@@ -43,6 +43,7 @@ class AppState extends ChangeNotifier {
     }
     return _premiumAccessService ??= PremiumAccessService();
   }
+
   final FirebaseAuthService _authService;
   final FirebaseFirestoreService _firestoreService;
   final FirebaseRemoteConfigService _remoteConfigService;
@@ -114,7 +115,10 @@ class AppState extends ChangeNotifier {
       !_iapService.hasAvailablePackages
           ? 'Plans not ready yet.'
           : 'Plans ready.';
-  bool get hasPremium => _hasServerPremiumAccess;
+  // Build with --dart-define=DEMO_PREMIUM=true to show Premium features
+  // unlocked for App Store screenshots. Always false in normal builds.
+  static const bool _demoPremium = bool.fromEnvironment('DEMO_PREMIUM');
+  bool get hasPremium => _hasServerPremiumAccess || _demoPremium;
   bool get isRevenueCatConfigured => true;
   String? get monthlyPremiumPrice =>
       _iapService.monthlyPriceString.isEmpty
@@ -453,9 +457,7 @@ class AppState extends ChangeNotifier {
 
     await _iapService.initialize(userId);
     final purchaseCompleted = await _iapService.purchase(
-      planId == 'yearly'
-          ? SubscriptionPlan.yearly
-          : SubscriptionPlan.monthly,
+      planId == 'yearly' ? SubscriptionPlan.yearly : SubscriptionPlan.monthly,
     );
     if (purchaseCompleted) {
       await syncPremiumStateToCloud();

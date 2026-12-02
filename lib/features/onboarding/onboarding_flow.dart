@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../../app/brand.dart';
 import '../../models/task_item.dart';
 import '../../state/app_state.dart';
+import '../../widgets/thread_progress.dart';
 
 class OnboardingFlow extends StatefulWidget {
   const OnboardingFlow({super.key, required this.appState});
@@ -54,32 +56,32 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
             onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
             behavior: HitTestBehavior.translucent,
             child: DecoratedBox(
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: <Color>[Color(0xFFF8F8FF), Color(0xFFE9ECFF)],
-                ),
-              ),
+              decoration: const BoxDecoration(color: Brand.mist),
               child: SafeArea(
                 child: Padding(
                   padding: const EdgeInsets.all(24),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        'ADHD Daily Planner',
-                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          color: Theme.of(context).colorScheme.primary,
+                      const Text(
+                        'Tidyhead',
+                        style: TextStyle(
+                          fontFamily: Brand.display,
+                          fontSize: 22,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.4,
+                          color: Brand.ink,
                         ),
                       ),
-                      const SizedBox(height: 20),
-                      LinearProgressIndicator(
-                        value: (_pageIndex + 1) / 4,
-                        minHeight: 10,
-                        borderRadius: BorderRadius.circular(99),
+                      const SizedBox(height: 14),
+                      // The thread untangles as onboarding moves on.
+                      ThreadProgress(
+                        progress: _pageIndex / 3,
+                        color: Brand.indigo,
+                        checkColor: Colors.white,
+                        height: 34,
                       ),
-                      const SizedBox(height: 28),
+                      const SizedBox(height: 24),
                       Expanded(
                         child: PageView(
                           controller: _controller,
@@ -112,21 +114,28 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
         width: double.infinity,
         padding: const EdgeInsets.all(28),
         decoration: BoxDecoration(
-          color: Colors.white,
+          gradient: Brand.gradient,
           borderRadius: BorderRadius.circular(32),
         ),
-        child: const Column(
+        child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            CircleAvatar(
-              radius: 34,
-              backgroundColor: Color(0xFFEEF0FF),
-              child: Icon(Icons.bolt_rounded, size: 34),
+            const Spacer(),
+            // A tangle that straightens into a check, like the app icon.
+            TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0, end: 1),
+              duration: const Duration(milliseconds: 2200),
+              curve: Curves.easeInOutCubic,
+              builder:
+                  (context, value, _) =>
+                      ThreadProgress(progress: value, height: 64),
             ),
-            Spacer(),
+            const Spacer(),
             Text(
-              'Plan less.\nStart faster.',
-              style: TextStyle(fontSize: 32, fontWeight: FontWeight.w800),
+              'Untangle your day, one small step at a time.',
+              style: Theme.of(
+                context,
+              ).textTheme.headlineMedium?.copyWith(color: Colors.white),
             ),
           ],
         ),
@@ -370,12 +379,12 @@ class _StepShell extends StatelessWidget {
           subtitle,
           style: Theme.of(
             context,
-          ).textTheme.bodyLarge?.copyWith(color: Colors.black54),
+          ).textTheme.bodyLarge?.copyWith(color: Brand.inkSoft),
         ),
         const SizedBox(height: 24),
         Expanded(child: child),
         const SizedBox(height: 20),
-        footer,
+        SizedBox(width: double.infinity, child: footer),
       ],
     );
   }

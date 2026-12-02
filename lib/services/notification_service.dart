@@ -67,6 +67,10 @@ class NotificationService {
   }
 
   Future<bool> requestPermission() async {
+    // Screenshot builds (DEMO_DATA) must not show the system prompt.
+    if (const bool.fromEnvironment('DEMO_DATA')) {
+      return false;
+    }
     await initialize();
     if (!_isInitialized) {
       return false;

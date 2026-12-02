@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../app/brand.dart';
+
 import '../../state/app_state.dart';
 import '../../services/tutorial_service.dart';
 import '../premium/premium_screen.dart';
@@ -17,78 +19,82 @@ class SettingsScreen extends StatelessWidget {
         return Scaffold(
           body: SafeArea(
             child: ListView(
-              padding: const EdgeInsets.all(20),
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
               children: [
                 Text(
                   'Settings',
                   style: Theme.of(context).textTheme.displaySmall,
                 ),
-                const SizedBox(height: 20),
-                _SectionCard(
-                  title: 'General',
-                  items: <String>[
-                    'Intent: ${appState.selectedIntent}',
-                    'Brain dump: ${appState.brainDumpText.isEmpty ? 'No' : 'Yes'}',
+                const SizedBox(height: 24),
+                _Group(
+                  title: 'Reminders',
+                  rows: [
+                    _Row(
+                      icon: Icons.notifications_none_rounded,
+                      title: 'Daily reminder',
+                      value:
+                          appState.notificationsEnabled
+                              ? _formatTime(context, appState.notificationTime)
+                              : 'Off',
+                      onTap: () => _editNotifications(context),
+                    ),
                   ],
                 ),
-                const SizedBox(height: 12),
-                _SectionCard(
-                  title: 'Notifications',
-                  items: <String>[
-                    appState.notificationsEnabled
-                        ? 'Daily reminder at ${appState.notificationTime}'
-                        : 'Daily reminder off',
-                  ],
-                  actionLabel: 'Edit',
-                  onAction: () => _editNotifications(context),
-                ),
-                const SizedBox(height: 12),
-                _SectionCard(
+                _Group(
                   title: 'Subscription',
-                  items: <String>[
-                    appState.hasPremium ? 'Premium active' : 'Free plan',
-                    appState.hasPremium ? 'Ready' : 'Upgrade',
-                  ],
-                  actionLabel: 'Premium',
-                  onAction: () {
-                    Navigator.of(context).push<void>(
-                      MaterialPageRoute(
-                        builder: (_) => PremiumScreen(appState: appState),
-                      ),
-                    );
-                  },
-                ),
-                const SizedBox(height: 12),
-                _SectionCard(
-                  title: 'Privacy & Sync',
-                  items: <String>[
-                    appState.isAnonymousAuthenticated
-                        ? 'Account: on'
-                        : 'Account: off',
-                    appState.syncErrorMessage ??
-                        (appState.isAnonymousAuthenticated
-                            ? 'Backup: on'
-                            : 'Backup: off'),
+                  rows: [
+                    _Row(
+                      icon: Icons.auto_awesome_rounded,
+                      title: 'Tidyhead Premium',
+                      value: appState.hasPremium ? 'Active' : 'Try it free',
+                      onTap: () {
+                        Navigator.of(context).push<void>(
+                          MaterialPageRoute(
+                            builder: (_) => PremiumScreen(appState: appState),
+                          ),
+                        );
+                      },
+                    ),
                   ],
                 ),
-                const SizedBox(height: 12),
-                _SectionCard(title: 'App', items: <String>['Ready']),
-                const SizedBox(height: 12),
-                OutlinedButton(
-                  onPressed: appState.resetOnboarding,
-                  child: const Text('Onboarding'),
+                _Group(
+                  title: 'Your data',
+                  rows: [
+                    _Row(
+                      icon: Icons.cloud_done_outlined,
+                      title: 'Private backup',
+                      subtitle: appState.syncErrorMessage,
+                      value:
+                          appState.isAnonymousAuthenticated &&
+                                  appState.syncErrorMessage == null
+                              ? 'On'
+                              : 'Off',
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 12),
-                OutlinedButton(
-                  onPressed: () async {
-                    await TutorialService.resetAllTutorials();
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Tutorials reset.')),
-                      );
-                    }
-                  },
-                  child: const Text('Tutorials'),
+                _Group(
+                  title: 'Help',
+                  rows: [
+                    _Row(
+                      icon: Icons.replay_rounded,
+                      title: 'Replay the intro',
+                      onTap: appState.resetOnboarding,
+                    ),
+                    _Row(
+                      icon: Icons.lightbulb_outline_rounded,
+                      title: 'Show tips again',
+                      onTap: () async {
+                        await TutorialService.resetAllTutorials();
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Tips will show again.'),
+                            ),
+                          );
+                        }
+                      },
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -96,6 +102,15 @@ class SettingsScreen extends StatelessWidget {
         );
       },
     );
+  }
+
+  String _formatTime(BuildContext context, String hhmm) {
+    final parts = hhmm.split(':');
+    final time = TimeOfDay(
+      hour: int.tryParse(parts.first) ?? 8,
+      minute: parts.length > 1 ? int.tryParse(parts[1]) ?? 30 : 30,
+    );
+    return time.format(context);
   }
 
   Future<void> _editNotifications(BuildContext context) async {
@@ -167,41 +182,113 @@ class SettingsScreen extends StatelessWidget {
   }
 }
 
-class _SectionCard extends StatelessWidget {
-  const _SectionCard({
-    required this.title,
-    required this.items,
-    this.actionLabel,
-    this.onAction,
-  });
+class _Group extends StatelessWidget {
+  const _Group({required this.title, required this.rows});
 
   final String title;
-  final List<String> items;
-  final String? actionLabel;
-  final VoidCallback? onAction;
+  final List<Widget> rows;
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(title, style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: 12),
-            ...items.map(
-              (item) => Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Text(item),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 22),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(left: 4, bottom: 8),
+            child: Text(
+              title,
+              style: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: Brand.inkSoft,
               ),
             ),
-            if (actionLabel != null && onAction != null) ...[
-              const SizedBox(height: 8),
-              FilledButton.tonal(
-                onPressed: onAction,
-                child: Text(actionLabel!),
+          ),
+          Container(
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: Brand.line),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                for (var i = 0; i < rows.length; i++) ...[
+                  if (i > 0) const Divider(height: 1, indent: 62),
+                  rows[i],
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Row extends StatelessWidget {
+  const _Row({
+    required this.icon,
+    required this.title,
+    this.subtitle,
+    this.value,
+    this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  final String? value;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+        child: Row(
+          children: [
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: Brand.tint,
+                borderRadius: BorderRadius.circular(10),
               ),
+              child: Icon(icon, size: 20, color: Brand.indigo),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                      color: Brand.ink,
+                    ),
+                  ),
+                  if (subtitle != null)
+                    Text(
+                      subtitle!,
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
+                ],
+              ),
+            ),
+            if (value != null)
+              Text(
+                value!,
+                style: const TextStyle(fontSize: 15, color: Brand.inkSoft),
+              ),
+            if (onTap != null) ...[
+              const SizedBox(width: 4),
+              const Icon(Icons.chevron_right_rounded, color: Color(0xFFB4B8D3)),
             ],
           ],
         ),

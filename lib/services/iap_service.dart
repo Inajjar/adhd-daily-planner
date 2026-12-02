@@ -4,10 +4,7 @@ import 'package:purchases_flutter/purchases_flutter.dart';
 
 import '../config/app_config.dart';
 
-enum SubscriptionPlan {
-  monthly,
-  yearly,
-}
+enum SubscriptionPlan { monthly, yearly }
 
 class IAPService extends ChangeNotifier {
   static final IAPService _instance = IAPService._internal();
@@ -22,6 +19,7 @@ class IAPService extends ChangeNotifier {
   Offerings? _offerings;
   bool _isInitialized = false;
   String? _appUserId;
+  Map<String, IntroEligibility> _introEligibility = const {};
 
   bool get isPremium => _isPremium;
   Offerings? get offerings => _offerings;
@@ -55,6 +53,15 @@ class IAPService extends ChangeNotifier {
       fallbackPackage: offering.annual,
       expectedType: PackageType.annual,
     );
+  }
+
+  /// Apple grants one free trial per subscription group: a user who already
+  /// used it is charged immediately, so the paywall must not promise a trial.
+  /// Unknown status (e.g. offline) keeps the trial visible, as RevenueCat
+  /// recommends; only a confirmed "ineligible" hides it.
+  bool isTrialEligible(Package package) {
+    final status = _introEligibility[package.storeProduct.identifier]?.status;
+    return status != IntroEligibilityStatus.introEligibilityStatusIneligible;
   }
 
   String get monthlyPriceString {
@@ -153,9 +160,30 @@ class IAPService extends ChangeNotifier {
         'offering=${offering?.identifier ?? "none"} '
         'packages=${packageSummary ?? "none"}',
       );
+      await _loadIntroEligibility(offering);
       notifyListeners();
     } catch (e) {
       debugPrint('IAPService: Failed to load offerings: $e');
+    }
+  }
+
+  Future<void> _loadIntroEligibility(Offering? offering) async {
+    final productIds =
+        offering?.availablePackages
+            .where((package) => package.storeProduct.introductoryPrice != null)
+            .map((package) => package.storeProduct.identifier)
+            .toList() ??
+        const <String>[];
+    if (productIds.isEmpty) {
+      _introEligibility = const {};
+      return;
+    }
+
+    try {
+      _introEligibility =
+          await Purchases.checkTrialOrIntroductoryPriceEligibility(productIds);
+    } catch (e) {
+      debugPrint('IAPService: Failed to check trial eligibility: $e');
     }
   }
 
@@ -177,9 +205,8 @@ class IAPService extends ChangeNotifier {
   }
 
   Future<bool> purchase(SubscriptionPlan plan) async {
-    final package = plan == SubscriptionPlan.monthly
-        ? monthlyPackage
-        : yearlyPackage;
+    final package =
+        plan == SubscriptionPlan.monthly ? monthlyPackage : yearlyPackage;
 
     if (package == null) {
       debugPrint('IAPService: ${plan.name} package not available');
@@ -189,9 +216,7 @@ class IAPService extends ChangeNotifier {
     return _purchasePackage(package);
   }
 
-  Future<bool> purchaseSubscription({
-    SubscriptionPlan? plan,
-  }) async {
+  Future<bool> purchaseSubscription({SubscriptionPlan? plan}) async {
     return purchase(plan ?? SubscriptionPlan.monthly);
   }
 
@@ -208,9 +233,7 @@ class IAPService extends ChangeNotifier {
         return true;
       }
 
-      return _syncAndRefreshPurchases(
-        timeout: _premiumRefreshTimeout,
-      );
+      return _syncAndRefreshPurchases(timeout: _premiumRefreshTimeout);
     } catch (e) {
       debugPrint('IAPService: Failed to restore purchases: $e');
       return false;
@@ -241,7 +264,10 @@ class IAPService extends ChangeNotifier {
       // ignore: deprecated_member_use
       final result = await Purchases.purchasePackage(package);
       _setPremiumStatus(
-        result.customerInfo.entitlements.all[AppConfig.entitlementId]
+        result
+                .customerInfo
+                .entitlements
+                .all[AppConfig.entitlementId]
                 ?.isActive ??
             false,
       );
@@ -251,9 +277,7 @@ class IAPService extends ChangeNotifier {
         return true;
       }
 
-      return _syncAndRefreshPurchases(
-        timeout: _premiumRefreshTimeout,
-      );
+      return _syncAndRefreshPurchases(timeout: _premiumRefreshTimeout);
     } on PlatformException catch (e) {
       final errorCode = PurchasesErrorHelper.getErrorCode(e);
       if (errorCode == PurchasesErrorCode.purchaseCancelledError) {
@@ -292,10 +316,7 @@ class IAPService extends ChangeNotifier {
     }
   }
 
-  void _setPremiumStatus(
-    bool isPremium, {
-    DateTime? expirationAt,
-  }) {
+  void _setPremiumStatus(bool isPremium, {DateTime? expirationAt}) {
     _isPremium = isPremium;
   }
 
@@ -348,10 +369,7 @@ class IAPService extends ChangeNotifier {
     final expirationAt = _parseRevenueCatDate(entitlement?.expirationDate);
     final hasAccess = entitlement?.isActive ?? false;
 
-    _setPremiumStatus(
-      hasAccess,
-      expirationAt: expirationAt,
-    );
+    _setPremiumStatus(hasAccess, expirationAt: expirationAt);
 
     return hasAccess;
   }
@@ -367,6 +385,7 @@ class IAPService extends ChangeNotifier {
       return null;
     }
   }
+
   Offering? get _activeOffering {
     final offerings = _offerings;
     if (offerings == null) {

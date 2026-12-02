@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../state/app_state.dart';
 import '../onboarding/onboarding_flow.dart';
@@ -51,7 +52,18 @@ class HomeShell extends StatelessWidget {
                   ),
                 ),
               Expanded(
-                child: IndexedStack(index: appState.tabIndex, children: screens),
+                // Today has a gradient header (light status bar), the
+                // other tabs are light (dark status bar).
+                child: AnnotatedRegion<SystemUiOverlayStyle>(
+                  value:
+                      appState.tabIndex == 0
+                          ? SystemUiOverlayStyle.light
+                          : SystemUiOverlayStyle.dark,
+                  child: IndexedStack(
+                    index: appState.tabIndex,
+                    children: screens,
+                  ),
+                ),
               ),
             ],
           ),

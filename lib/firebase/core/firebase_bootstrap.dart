@@ -25,9 +25,7 @@ class FirebaseBootstrap {
                 ? AppleProvider.debug
                 : AppleProvider.appAttestWithDeviceCheckFallback,
         androidProvider:
-            kDebugMode
-                ? AndroidProvider.debug
-                : AndroidProvider.playIntegrity,
+            kDebugMode ? AndroidProvider.debug : AndroidProvider.playIntegrity,
       );
       _isReady = true;
       _statusMessage = 'Firebase connected';

@@ -17,7 +17,7 @@ void main() {
 
     await tester.pumpAndSettle();
 
-    expect(find.text('ADHD Daily Planner'), findsOneWidget);
+    expect(find.text('Tidyhead'), findsOneWidget);
     expect(find.text('Start'), findsOneWidget);
   });
 }

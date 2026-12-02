@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../app/brand.dart';
+
 import '../../models/routine_item.dart';
 import '../../state/app_state.dart';
 import '../premium/premium_screen.dart';
@@ -31,16 +33,23 @@ class RoutinesScreen extends StatelessWidget {
                 const SizedBox(height: 8),
                 Text(
                   appState.hasPremium
-                      ? 'Unlimited'
-                      : '${appState.routines.length} / 3',
+                      ? 'Same steps, no thinking. Load one into Today with a tap.'
+                      : 'Same steps, no thinking. ${appState.routines.length} of 3 free routines used.',
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodyLarge?.copyWith(color: Brand.inkSoft),
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(height: 24),
                 ...appState.routines.map((routine) {
                   return Padding(
                     padding: const EdgeInsets.only(bottom: 14),
                     child: RoutineCard(
                       routine: routine,
                       onTap: () => _openRoutineDetail(context, routine),
+                      onStart: () {
+                        appState.startRoutine(routine);
+                        appState.setTab(0);
+                      },
                     ),
                   );
                 }),
@@ -80,22 +89,41 @@ class RoutinesScreen extends StatelessWidget {
 }
 
 class RoutineCard extends StatelessWidget {
-  const RoutineCard({super.key, required this.routine, required this.onTap});
+  const RoutineCard({
+    super.key,
+    required this.routine,
+    required this.onTap,
+    required this.onStart,
+  });
 
   final RoutineItem routine;
   final VoidCallback onTap;
+  final VoidCallback onStart;
 
   @override
   Widget build(BuildContext context) {
-    return Card(
+    return Material(
+      color: Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(24),
+        side: const BorderSide(color: Brand.line),
+      ),
       child: InkWell(
         borderRadius: BorderRadius.circular(24),
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.fromLTRB(20, 18, 14, 18),
           child: Row(
             children: [
-              const CircleAvatar(child: Icon(Icons.repeat)),
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  gradient: Brand.gradient,
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: const Icon(Icons.repeat_rounded, color: Colors.white),
+              ),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
@@ -106,11 +134,27 @@ class RoutineCard extends StatelessWidget {
                       style: Theme.of(context).textTheme.titleLarge,
                     ),
                     const SizedBox(height: 4),
-                    Text('${routine.tasks.length} tasks'),
+                    Text(
+                      routine.tasks.isEmpty
+                          ? 'No steps yet'
+                          : routine.tasks.join(' · '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_right),
+              const SizedBox(width: 8),
+              IconButton.filledTonal(
+                onPressed: routine.tasks.isEmpty ? null : onStart,
+                tooltip: 'Load into Today',
+                style: IconButton.styleFrom(
+                  backgroundColor: Brand.tint,
+                  foregroundColor: Brand.indigo,
+                ),
+                icon: const Icon(Icons.play_arrow_rounded),
+              ),
             ],
           ),
         ),

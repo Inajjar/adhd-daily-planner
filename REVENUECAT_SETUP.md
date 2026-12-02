@@ -23,6 +23,16 @@ MonthlyADHD
 yearADHD
 ```
 
+## Prezzi e trial (impostati su App Store Connect, non nel codice)
+
+```text
+MonthlyADHD  $5.99 / mese  + 3 giorni di prova gratuita
+yearADHD     $39.99 / anno + 3 giorni di prova gratuita
+```
+
+Entrambi devono stare nello stesso subscription group. Il paywall legge prezzo
+e trial dallo store: niente da cambiare nell'app quando cambiano i prezzi.
+
 ## Entitlement esatto
 
 ```text

@@ -41,7 +41,7 @@ class _AdhdDailyPlannerAppState extends State<AdhdDailyPlannerApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'ADHD Daily Planner',
+      title: 'Tidyhead',
       debugShowCheckedModeBanner: false,
       theme: buildAdhdDailyPlannerTheme(),
       home: HomeShell(appState: _appState),

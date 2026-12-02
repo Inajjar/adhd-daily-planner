@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../../app/brand.dart';
 import '../../state/app_state.dart';
 import '../premium/premium_screen.dart';
+import '../today/today_parts.dart';
 
 class StatisticsScreen extends StatelessWidget {
   const StatisticsScreen({super.key, required this.appState});
@@ -16,69 +18,74 @@ class StatisticsScreen extends StatelessWidget {
         return Scaffold(
           body: SafeArea(
             child: ListView(
-              padding: const EdgeInsets.all(20),
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
               children: [
+                Text('Stats', style: Theme.of(context).textTheme.displaySmall),
+                const SizedBox(height: 8),
                 Text(
-                  'Stats',
-                  style: Theme.of(context).textTheme.displaySmall,
+                  'Small wins add up. Here they are.',
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodyLarge?.copyWith(color: Brand.inkSoft),
                 ),
-                const SizedBox(height: 20),
-                _StatCard(
-                  title: 'Today',
-                  items: <String>[
-                    'Done: ${appState.completedTasksToday}',
-                    'Streak: ${appState.streak}',
-                  ],
-                ),
-                const SizedBox(height: 12),
-                _StatCard(
-                  title: 'This Week',
-                  items: <String>[
-                    'Done: ${appState.completedTasksThisWeek}',
-                  ],
-                ),
-                const SizedBox(height: 12),
-                if (appState.hasPremium)
-                  _StatCard(
-                    title: 'Premium',
-                    items: <String>[
-                      'Focus today: ${appState.focusMinutesToday} min',
-                      'Focus week: ${appState.focusMinutesThisWeek} min',
-                      'Score: ${appState.productivityScore}',
-                      'AI reminders: ${appState.hasSmartReminders ? 'on' : 'off'}',
-                      'Auto plan: ${appState.hasAutoRescheduler ? 'on' : 'off'}',
-                      appState.syncErrorMessage ??
-                          'Backup: ${appState.isAnonymousAuthenticated ? 'on' : 'off'}',
-                    ],
-                  )
-                else
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(20),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Premium',
-                            style: Theme.of(context).textTheme.titleLarge,
-                          ),
-                          const SizedBox(height: 10),
-                          const Text('More stats.'),
-                          const SizedBox(height: 16),
-                          FilledButton.tonal(
-                            onPressed: () {
-                              Navigator.of(context).push<void>(
-                                MaterialPageRoute(
-                                  builder:
-                                      (_) => PremiumScreen(appState: appState),
-                                ),
-                              );
-                            },
-                            child: const Text('Open Premium'),
-                          ),
-                        ],
+                const SizedBox(height: 24),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _StatTile(
+                        value: '${appState.completedTasksToday}',
+                        label: 'done today',
+                        highlighted: true,
                       ),
                     ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: _StatTile(
+                        value: '${appState.streak}',
+                        label: 'day streak',
+                        icon: Icons.local_fire_department_rounded,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                _StatTile(
+                  value: '${appState.completedTasksThisWeek}',
+                  label: 'tasks done in the last 7 days',
+                ),
+                const SizedBox(height: 28),
+                const SectionTitle(title: 'Focus time'),
+                if (appState.hasPremium) ...[
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _StatTile(
+                          value: '${appState.focusMinutesToday}',
+                          label: 'min today',
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: _StatTile(
+                          value: '${appState.focusMinutesThisWeek}',
+                          label: 'min this week',
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  _StatTile(
+                    value: '${appState.productivityScore}',
+                    label: 'today\'s momentum score, out of 100',
+                  ),
+                ] else
+                  PremiumBanner(
+                    onTap:
+                        () => Navigator.of(context).push<void>(
+                          MaterialPageRoute(
+                            builder: (_) => PremiumScreen(appState: appState),
+                          ),
+                        ),
                   ),
               ],
             ),
@@ -89,30 +96,65 @@ class StatisticsScreen extends StatelessWidget {
   }
 }
 
-class _StatCard extends StatelessWidget {
-  const _StatCard({required this.title, required this.items});
+class _StatTile extends StatelessWidget {
+  const _StatTile({
+    required this.value,
+    required this.label,
+    this.icon,
+    this.highlighted = false,
+  });
 
-  final String title;
-  final List<String> items;
+  final String value;
+  final String label;
+  final IconData? icon;
+  final bool highlighted;
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(title, style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: 12),
-            ...items.map(
-              (item) => Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Text(item),
+    final fg = highlighted ? Colors.white : Brand.ink;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
+      decoration: BoxDecoration(
+        color: highlighted ? null : Colors.white,
+        gradient: highlighted ? Brand.gradient : null,
+        borderRadius: BorderRadius.circular(24),
+        border: highlighted ? null : Border.all(color: Brand.line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text(
+                value,
+                style: TextStyle(
+                  fontFamily: Brand.display,
+                  fontSize: 44,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -1.2,
+                  height: 1,
+                  color: fg,
+                ),
               ),
+              if (icon != null) ...[
+                const SizedBox(width: 6),
+                Icon(icon, color: const Color(0xFFFF8A3D), size: 28),
+              ],
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w500,
+              color:
+                  highlighted
+                      ? Colors.white.withValues(alpha: 0.85)
+                      : Brand.inkSoft,
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
